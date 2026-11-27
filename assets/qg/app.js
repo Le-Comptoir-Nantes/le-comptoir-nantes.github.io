@@ -1155,7 +1155,7 @@ function revAction(a,b){
   if(a==="revStart"){ startQuiz(it, quizPool(it)); render(); window.scrollTo(0,0); return true; }
   if(a==="revErr"){ const err=revErrors(it); S.rev.nb="tout"; startQuiz(it, err); render(); window.scrollTo(0,0); return true; }
   if(a==="revReset"){ const n=revErrors(it).length;
-    confirmSheet(tr("Effacer tes anciennes réponses ?","Clear your past answers?"),tr("Les "+n+" erreurs à revoir de ce quiz sont effacées sur cet appareil. Le quiz repart de zéro.","The "+n+" mistakes saved for this quiz are cleared on this device. The quiz starts from scratch."),tr("Effacer","Clear"),()=>{ clearRevErrors(it.id); S.rev.step="setup"; closeSheet(); render(); toast(tr("Anciennes réponses effacées","Past answers cleared")); });
+    confirmSheet(tr("Effacer tes anciennes réponses ?","Clear your past answers?"),tr((n>1?"Les "+n+" erreurs à revoir de ce quiz sont effacées":"L'erreur à revoir de ce quiz est effacée")+" sur cet appareil. Le quiz repart de zéro.",(n>1?"The "+n+" mistakes saved for this quiz are":"The mistake saved for this quiz is")+" cleared on this device. The quiz starts from scratch."),tr("Effacer","Clear"),()=>{ clearRevErrors(it.id); S.rev.step="setup"; closeSheet(); render(); toast(tr("Anciennes réponses effacées","Past answers cleared")); });
     return true; }
   if(a==="revAns"){ if(S.rev.choix!==null) return true; const k=+b.dataset.k, cur=S.rev.order[S.rev.pos], q=it.questions[cur.i];
     S.rev.choix=k; const errs=revErrKeys(it.id), key=qKey(q);
