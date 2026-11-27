@@ -7,6 +7,7 @@
 .x-timer{display:flex;gap:8px;align-items:center;background:var(--hover);border-radius:999px;padding:4px 6px 4px 14px}
 .x-clock{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-weight:700;font-size:20px;min-width:4.2ch;text-align:right}
 .x-timer.end .x-clock{color:var(--late)}
+.x-timer>*{flex-shrink:0}
 .x-pcg{columns:2 14em;font-size:13px;background:var(--hover);border-radius:12px;padding:10px 12px}
 .x-pcg div{break-inside:avoid;padding:1px 0}
 .x-tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
@@ -77,4 +78,4 @@
 .x-grille output{font-weight:700;white-space:nowrap}
 .x-tot{font-size:16px}.x-tot b{font-family:var(--f-display);font-size:26px;color:var(--gold)}
 .x-after .help{margin:0}
-@media (max-width:560px){.x-led td.lib{min-width:8em;font-size:13px}.x-in{min-width:5em}.x-timer{flex:1;justify-content:space-between}}
+@media (max-width:560px){.x-led td.lib{min-width:8em;font-size:13px}.x-in{min-width:5em}.x-timer{flex:1 1 100%;justify-content:space-between}.x-head>select,.x-head .x-sel{flex:1 1 100%;min-width:0;max-width:100%}}
