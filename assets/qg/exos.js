@@ -21,6 +21,12 @@ function timer(root,box){
   const api={set(min){clearInterval(tk);run=false;left=min*60;paint()},toggle(){run=!run;clearInterval(tk);if(run)tk=setInterval(()=>{left=Math.max(0,left-1);if(!left){run=false;clearInterval(tk)}paint()},1000);paint()}};
   return api;
 }
+/* Bouton « Effacer toutes mes réponses » : 2 appuis (le 2e dans les 4 s) pour éviter un effacement par erreur */
+function resetAll(b,key,after){
+  if(b.dataset.arm){ delete b.dataset.arm; clearTimeout(b._t); try{localStorage.removeItem(key)}catch(_){} b.textContent="Réponses effacées"; setTimeout(()=>{ b.textContent=b.dataset.lbl||"Effacer toutes mes réponses"; },2500); after(); return; }
+  b.dataset.arm="1"; const old=b.dataset.lbl||(b.dataset.lbl=b.textContent); b.textContent="Appuie encore pour confirmer";
+  clearTimeout(b._t); b._t=setTimeout(()=>{ delete b.dataset.arm; b.textContent=old; },4000);
+}
 const TIMER='<div class="x-timer"><span class="x-clock">0:00</span><button type="button" class="btn small gold x-go">Chrono</button><button type="button" class="btn small x-rz">Remettre</button></div>';
 
 /* =================== COMPTABILITÉ : CC2 blanc =================== */
@@ -32,7 +38,7 @@ function compta(root,D,docId){
   const num=v=>{if(v==null)return null;let s=String(v).trim().replace(/[\s  ]/g,"").replace(",",".");if(!s)return null;let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}const n=parseFloat(s);return isNaN(n)?NaN:(neg?-n:n)};
   const near=(a,b)=>Math.abs(a-b)<=0.021;
   let cur=null;
-  root.innerHTML='<div class="x-head">'+TIMER+'<button type="button" class="btn small x-pcgb" aria-expanded="false">Extrait du PCG</button></div>'+
+  root.innerHTML='<div class="x-head">'+TIMER+'<button type="button" class="btn small x-pcgb" aria-expanded="false">Extrait du PCG</button><button type="button" class="btn small ghost x-wipe">Effacer toutes mes réponses</button></div>'+
     '<div class="x-pcg" hidden>'+Object.entries(PCG).map(([k,v])=>'<div><b>'+esc(k)+'</b> '+esc(v)+'</div>').join("")+'</div>'+
     '<nav class="x-tabs" aria-label="Sujets">'+SUJETS.map(s=>'<button type="button" data-s="'+esc(s.id)+'"><b>'+esc(s.tab)+'</b><span>'+esc(s.sub)+'</span></button>').join("")+'</nav><div class="x-body"></div>';
   const T=timer(root,$(".x-timer",root)), body=$(".x-body",root);
@@ -107,6 +113,7 @@ function compta(root,D,docId){
     const tb=e.target.closest(".x-tabs button");if(tb){show(tb.dataset.s);return}
     const b=e.target.closest("button");if(!b)return;
     if(b.classList.contains("x-go"))return T.toggle();if(b.classList.contains("x-rz"))return T.set(cur.duree);
+    if(b.classList.contains("x-wipe")){ resetAll(b,KEY,()=>{ store={}; show(cur.id); }); return; }
     if(b.classList.contains("x-pcgb")){const d=$(".x-pcg",root);d.hidden=!d.hidden;b.setAttribute("aria-expanded",String(!d.hidden));return}
     const x=b.dataset.x,op=b.closest(".x-op"),sec=b.closest(".x-part");
     if(x==="add"){$("tbody",op).insertAdjacentHTML("beforeend",jrow(["","",""]));storeOp(op)}
@@ -130,7 +137,7 @@ function droit(root,D,docId){
   const mins=c=>c.groupe==="annales"?35:c.groupe==="cc1"?30:(c.methode?20:10);
   root.innerHTML='<div class="x-head">'+TIMER+'<label class="x-pick">Cas <select class="x-sel" aria-label="Choisir un cas">'+
     GROUPS.map(([g,h])=>'<optgroup label="'+esc(h)+'">'+D.cases.filter(c=>c.groupe===g).map(c=>'<option value="'+esc(c.id)+'">'+esc((g==="seances"?"n° "+c.n+" · ":"")+c.titre)+'</option>').join("")+'</optgroup>').join("")+
-    '<optgroup label="QCM"><option value="qcm">QCM du CC1 (24 questions)</option></optgroup></select></label></div>'+
+    '<optgroup label="QCM"><option value="qcm">QCM du CC1 (24 questions)</option></optgroup></select></label><button type="button" class="btn small ghost x-wipe">Effacer toutes mes réponses</button></div>'+
     '<ol class="x-method"><li>Faits</li><li>Problématique</li><li>Règles de droit</li><li>Application</li><li>Solution</li></ol><div class="x-body"></div>';
   const T=timer(root,$(".x-timer",root)), body=$(".x-body",root), sel=$(".x-sel",root);
   let cur=null;
@@ -165,6 +172,7 @@ function droit(root,D,docId){
   root.addEventListener("change",e=>{const t=e.target;if(t===sel){view(sel.value);return}if(t.type==="radio"&&t.name.startsWith("dq")){store["q"+t.name.slice(2)]=t.value;save()}});
   root.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
     if(b.classList.contains("x-go"))return T.toggle();if(b.classList.contains("x-rz"))return T.set(cur?mins(cur):10);
+    if(b.classList.contains("x-wipe")){ resetAll(b,KEY,()=>{ const keep=store._c; store={}; view(keep||D.cases[0].id); }); return; }
     const x=b.dataset.x;
     if(x==="cmp"){cmp(true);store[cur.id+":vu"]=1;save()}
     else if(x==="clr"){Object.keys(store).filter(k=>k.startsWith(cur.id+":")).forEach(k=>delete store[k]);save();view(cur.id)}

@@ -385,7 +385,7 @@ function renderAcces(){
     '<p class="help">'+tr("Seules les adresses e-mail de cette liste peuvent entrer, après avoir vérifié leur adresse. Le bureau voit tout le QG ; les membres du club voient l'agenda, les annonces, les révisions et la liste du bureau, disent « Je viens » et proposent des idées. Les administrateurs gèrent cette liste.",
       "Only the e-mail addresses on this list can get in, once they have verified them. The board sees the whole HQ; club members see the calendar, announcements, revision and the board list, can say “I'm coming” and suggest ideas. Admins manage this list.")+'</p>'+
     '<form class="addacc" id="accForm"><div class="grid2"><div class="field"><label for="acc-mail">'+MAIL()+'</label><input id="acc-mail" type="email" required autocomplete="off" placeholder="'+tr("prenom.nom@audencia.com","firstname.lastname@audencia.com")+'"></div>'+
-    '<div class="field"><label for="acc-role">'+tr("Type d'accès","Access type")+'</label><select id="acc-role"><option value="membre">'+tr("Membre du club : agenda, annonces, idées","Club member: calendar, announcements, ideas")+'</option><option value="bureau">'+tr("Bureau : tout le QG","Board: the whole HQ")+'</option></select></div></div>'+
+    '<div class="field"><label for="acc-role">'+tr("Type d'accès","Access type")+'</label><select id="acc-role"><option value="membre">'+tr("Membre du club : agenda, annonces, idées, révisions","Club member: calendar, announcements, ideas, revision")+'</option><option value="bureau">'+tr("Bureau : tout le QG","Board: the whole HQ")+'</option></select></div></div>'+
     '<div class="field" id="acc-nom-w"><label for="acc-nom">'+tr("Prénom et nom","First and last name")+'</label><input id="acc-nom" maxlength="80" autocomplete="off"></div>'+
     '<div class="field" id="acc-mem-w" hidden><label for="acc-mem">'+tr("Fiche du bureau","Board profile")+'</label><select id="acc-mem">'+memberOptions(null,tr("Choisir…","Choose…"))+'</select></div>'+
     '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="check" id="acc-admin-w" hidden><input type="checkbox" id="acc-admin"> '+tr("Administrateur (gère les accès)","Admin (manages access)")+'</label><button class="btn gold small" type="submit" style="margin-left:auto">'+tr("Ouvrir l'accès","Grant access")+'</button></div></form>';
@@ -1004,9 +1004,14 @@ render();
 setInterval(()=>{ if(!$("#scrim")) render(); else renderNow(); },30000);
 
 /* ---------- Révisions : fiches et quiz (consultables uniquement dans l'appli) ---------- */
-const REV_KEY = id => "qg-erreurs-"+id;
-function revErrors(id){ try{ return JSON.parse(lsGet(REV_KEY(id))||"[]"); }catch(_){ return []; } }
-function setRevErrors(id,list){ lsSet(REV_KEY(id), JSON.stringify([...new Set(list)])); }
+/* Erreurs à revoir : gardées sur l'appareil, repérées par le texte de la question (et non par sa position),
+   pour rester justes quand un quiz est enrichi ou réordonné. L'ancien format (positions) est abandonné. */
+const REV_KEY = id => "qg-erreurs2-"+id;
+function qKey(q){ const t=(q.q||"")+"|"+((q.o||[])[q.a]||""); let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))|0; return (h>>>0).toString(36)+"-"+t.length; }
+function revErrKeys(id){ try{ const v=JSON.parse(lsGet(REV_KEY(id))||"[]"); return Array.isArray(v)?v:[]; }catch(_){ return []; } }
+function revErrors(it){ const k=new Set(revErrKeys(it.id)); return (it.questions||[]).map((q,i)=>k.has(qKey(q))?i:-1).filter(i=>i>=0); }
+function setRevErrors(id,keys){ lsSet(REV_KEY(id), JSON.stringify([...new Set(keys)])); }
+function clearRevErrors(id){ try{ localStorage.removeItem(REV_KEY(id)); localStorage.removeItem("qg-erreurs-"+id); }catch(_){} }
 function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 function filigrane(fixe){
   const who=(S.email||"QG du Comptoir")+" · "+new Intl.DateTimeFormat(tr("fr-FR","en-GB"),{day:"numeric",month:"short"}).format(new Date());
@@ -1024,7 +1029,7 @@ function renderRevisions(){
   for(const [mat,list] of Object.entries(groups)){
     h+='<section class="revgroup"><h3>'+esc(mat)+'</h3>';
     for(const r of list){
-      const quiz=r.type==="quiz", exo=r.type==="exercice", n=quiz?(r.questions||[]).length:(r.pages||r.sections||[]).length, err=quiz?revErrors(r.id).length:0;
+      const quiz=r.type==="quiz", exo=r.type==="exercice", n=quiz?(r.questions||[]).length:(r.pages||r.sections||[]).length, err=quiz?revErrors(r).length:0;
       h+='<div class="revcard"><div class="ico">'+(quiz?tr("QCM","Quiz"):exo?tr("Exo","Drill"):tr("Fiche","Sheet"))+'</div><div><div class="ttl">'+esc(r.titre)+'</div><div class="sub2">'+
         (quiz? n+' questions'+(err?' · '+err+' '+pl(err,"erreur à revoir","erreurs à revoir","mistake to review","mistakes to review"):"") : esc(r.resume||(n+' '+pl(n,"fiche","fiches","sheet","sheets"))))+'</div></div>'+
         '<button class="btn small gold" data-act="revOpen" data-id="'+esc(r.id)+'">'+(quiz||exo?tr("Commencer","Start"):tr("Ouvrir","Open"))+'</button></div>';
@@ -1049,12 +1054,12 @@ function renderQuiz(it){
   let h='<div class="sechead"><h2>'+esc(it.titre)+'</h2>'+back+'</div><div class="quiz">'+filigrane();
   if(st.step==="setup"){
     const counts={}; qs.forEach(q=>counts[q.p]=(counts[q.p]||0)+1);
-    const pool=quizPool(it).length, err=revErrors(it.id).filter(i=>i<qs.length);
+    const pool=quizPool(it).length, err=revErrors(it);
     h+='<p class="help" style="margin:0">'+esc(it.source||"")+'</p><b>'+tr("Parties du cours","Course parts")+'</b><div class="qparts">'+
       (parts.length?parts:[{id:undefined,name:tr("Tout le cours","Whole course")}]).map(p=>'<label class="qpart"><input type="checkbox" data-rev-part="'+esc(p.id)+'"'+(st.parts.has(p.id)?" checked":"")+'><span><b>'+esc(p.name)+'</b><small>'+esc(p.sub||"")+' · '+(counts[p.id]||0)+' q.</small></span></label>').join("")+'</div>'+
       '<b>'+tr("Nombre de questions","Number of questions")+'</b><div class="qseg">'+["10","20","40","tout"].map(v=>'<label><input type="radio" name="revnb" value="'+v+'"'+(st.nb===v?" checked":"")+'> '+(v==="tout"?tr("Tout","All")+" ("+pool+")":v)+'</label>').join("")+'</div>'+
       '<div class="row" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn gold" data-act="revStart"'+(pool?"":" disabled")+'>'+tr("Commencer","Start")+'</button>'+
-      (err.length?'<button class="btn" data-act="revErr">'+REDO()+' ('+err.length+')</button>':"")+'</div>';
+      (err.length?'<button class="btn" data-act="revErr">'+REDO()+' ('+err.length+')</button><button class="btn ghost" data-act="revReset">'+tr("Effacer mes anciennes réponses","Clear my past answers")+'</button>':"")+'</div>';
   } else if(st.step==="q"){
     const cur=st.order[st.pos], q=qs[cur.i], part=parts.find(p=>p.id===q.p);
     h+='<div class="qtop"><span>Question <b>'+(st.pos+1)+'/'+st.order.length+'</b>'+(part?' · '+esc(part.name):"")+'</span><span>Score <b>'+st.bons+'</b></span></div>'+
@@ -1071,7 +1076,7 @@ function renderQuiz(it){
   } else {
     const n=st.order.length, pct=n?Math.round(st.bons/n*100):0;
     h+='<div class="qbig">'+st.bons+'/'+n+'</div><p style="margin:0;font-weight:700">'+tr(pct+" % de bonnes réponses"+(pct>=80?" : excellent !":pct>=50?" : continue comme ça.":" : refais tes erreurs pour progresser."),pct+"% correct"+(pct>=80?": excellent!":pct>=50?": keep it up.":": redo your mistakes to improve."))+'</p>'+
-      '<div style="display:flex;gap:10px;flex-wrap:wrap">'+(st.rates.length?'<button class="btn gold" data-act="revRedo">'+REDO()+' ('+st.rates.length+')</button>':"")+'<button class="btn" data-act="revNew">'+tr("Nouveau quiz","New quiz")+'</button></div>';
+      '<div style="display:flex;gap:10px;flex-wrap:wrap">'+(st.rates.length?'<button class="btn gold" data-act="revRedo">'+REDO()+' ('+st.rates.length+')</button>':"")+'<button class="btn" data-act="revNew">'+tr("Nouveau quiz","New quiz")+'</button>'+(revErrors(it).length?'<button class="btn ghost" data-act="revReset">'+tr("Effacer mes anciennes réponses","Clear my past answers")+'</button>':"")+'</div>';
     if(st.rates.length){
       h+='<b>'+tr("À revoir","To review")+'</b>'+st.rates.map(i=>{ const q=qs[i]; return '<div class="qmiss"><span class="n">'+esc((parts.find(p=>p.id===q.p)||{}).name||"")+'</span><span>'+esc(q.q)+'</span><span><b>'+esc(q.o[q.a])+'</b></span>'+(q.e?'<span class="qsrc">'+esc(q.e)+'</span>':"")+'</div>'; }).join("");
     }
@@ -1097,6 +1102,7 @@ function nettoie(html){
       const st=(n.getAttribute("style")||"").split(";").map(d=>d.trim()).filter(d=>d && NET_STYLE.test(d) && !/url|expression|\\/i.test(d));
       if(st.length) el.setAttribute("style",st.join(";"));
       const al=n.getAttribute("data-aller"); if(al && /^[a-z0-9-]+$/.test(al)) el.setAttribute("data-aller",al);
+      ["colspan","rowspan"].forEach(k=>{ const v=n.getAttribute(k); if(v && /^[1-9]\d?$/.test(v) && (tag==="td"||tag==="th")) el.setAttribute(k,v); });
       if(tag==="button") el.setAttribute("type","button");
       to.appendChild(el); copie(n,el);
     }
@@ -1147,10 +1153,13 @@ function revAction(a,b){
   if(a==="revBack"){ S.rev=null; render(); window.scrollTo(0,0); return true; }
   if(!it) return false;
   if(a==="revStart"){ startQuiz(it, quizPool(it)); render(); window.scrollTo(0,0); return true; }
-  if(a==="revErr"){ const err=revErrors(it.id).filter(i=>i<(it.questions||[]).length); S.rev.nb="tout"; startQuiz(it, err); render(); window.scrollTo(0,0); return true; }
+  if(a==="revErr"){ const err=revErrors(it); S.rev.nb="tout"; startQuiz(it, err); render(); window.scrollTo(0,0); return true; }
+  if(a==="revReset"){ const n=revErrors(it).length;
+    confirmSheet(tr("Effacer tes anciennes réponses ?","Clear your past answers?"),tr("Les "+n+" erreurs à revoir de ce quiz sont effacées sur cet appareil. Le quiz repart de zéro.","The "+n+" mistakes saved for this quiz are cleared on this device. The quiz starts from scratch."),tr("Effacer","Clear"),()=>{ clearRevErrors(it.id); S.rev.step="setup"; closeSheet(); render(); toast(tr("Anciennes réponses effacées","Past answers cleared")); });
+    return true; }
   if(a==="revAns"){ if(S.rev.choix!==null) return true; const k=+b.dataset.k, cur=S.rev.order[S.rev.pos], q=it.questions[cur.i];
-    S.rev.choix=k; const errs=revErrors(it.id);
-    if(k===q.a){ S.rev.bons++; setRevErrors(it.id, errs.filter(i=>i!==cur.i)); } else { S.rev.rates.push(cur.i); setRevErrors(it.id, errs.concat([cur.i])); }
+    S.rev.choix=k; const errs=revErrKeys(it.id), key=qKey(q);
+    if(k===q.a){ S.rev.bons++; setRevErrors(it.id, errs.filter(x=>x!==key)); } else { S.rev.rates.push(cur.i); setRevErrors(it.id, errs.concat([key])); }
     render(); return true; }
   if(a==="revNext"){ S.rev.pos++; S.rev.choix=null; if(S.rev.pos>=S.rev.order.length) S.rev.step="fin"; render(); window.scrollTo(0,0); return true; }
   if(a==="revRedo"){ S.rev.nb="tout"; startQuiz(it, S.rev.rates.slice()); render(); window.scrollTo(0,0); return true; }
