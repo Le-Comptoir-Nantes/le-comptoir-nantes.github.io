@@ -694,6 +694,7 @@ function render(){
   // Une fiche longue n'est pas reconstruite toutes les 30 secondes si rien n'a changé (garde la lecture en place)
   if(!(S.tab==="revisions" && S.lastView===vh && view.childElementCount)) view.innerHTML=vh;
   S.lastView = S.tab==="revisions" ? vh : null;
+  if(S.tab==="revisions" && window.QGExo) window.QGExo.mount(S.revisions);
   if(addFocus){ const el=document.getElementById(addFocus.id); if(el){ el.value=addFocus.v; el.focus(); } }
   Object.keys(keep).forEach(id=>{ const el=document.getElementById(id); if(el){ if(el.type==="checkbox") el.checked=keep[id]; else el.value=keep[id]; } });
   if(fid&&document.getElementById(fid)) document.getElementById(fid).focus();
@@ -1013,7 +1014,7 @@ function filigrane(fixe){
 }
 function renderRevisions(){
   const it=S.rev&&S.revisions.find(r=>r.id===S.rev.id);
-  if(it) return it.type==="quiz"? renderQuiz(it) : renderFiche(it);
+  if(it) return it.type==="quiz"? renderQuiz(it) : it.type==="exercice"? renderExo(it) : renderFiche(it);
   let h='<div class="sechead"><h2>'+REV()+'</h2></div><p class="help">'+tr("Fiches et quiz du club, à faire ici : ils ne se téléchargent pas et restent réservés aux inscrits.","The club's revision sheets and quizzes, to use here: they can't be downloaded and are for members only. The courses are taught in French, so most of the content is in French.")+'</p>';
   if(!loadedAll()) return h+'<div class="empty"><b>'+LOADING()+'</b></div>';
   if(!S.revisions.length) return h+'<div class="empty"><b>'+tr("Rien pour l'instant","Nothing yet")+'</b><span>'+tr("Les fiches et les quiz de chaque cours apparaîtront ici.","Each course's sheets and quizzes will appear here.")+'</span></div>';
@@ -1023,10 +1024,10 @@ function renderRevisions(){
   for(const [mat,list] of Object.entries(groups)){
     h+='<section class="revgroup"><h3>'+esc(mat)+'</h3>';
     for(const r of list){
-      const quiz=r.type==="quiz", n=quiz?(r.questions||[]).length:(r.pages||r.sections||[]).length, err=quiz?revErrors(r.id).length:0;
-      h+='<div class="revcard"><div class="ico">'+(quiz?tr("QCM","Quiz"):tr("Fiche","Sheet"))+'</div><div><div class="ttl">'+esc(r.titre)+'</div><div class="sub2">'+
+      const quiz=r.type==="quiz", exo=r.type==="exercice", n=quiz?(r.questions||[]).length:(r.pages||r.sections||[]).length, err=quiz?revErrors(r.id).length:0;
+      h+='<div class="revcard"><div class="ico">'+(quiz?tr("QCM","Quiz"):exo?tr("Exo","Drill"):tr("Fiche","Sheet"))+'</div><div><div class="ttl">'+esc(r.titre)+'</div><div class="sub2">'+
         (quiz? n+' questions'+(err?' · '+err+' '+pl(err,"erreur à revoir","erreurs à revoir","mistake to review","mistakes to review"):"") : esc(r.resume||(n+' '+pl(n,"fiche","fiches","sheet","sheets"))))+'</div></div>'+
-        '<button class="btn small gold" data-act="revOpen" data-id="'+esc(r.id)+'">'+(quiz?tr("Commencer","Start"):tr("Ouvrir","Open"))+'</button></div>';
+        '<button class="btn small gold" data-act="revOpen" data-id="'+esc(r.id)+'">'+(quiz||exo?tr("Commencer","Start"):tr("Ouvrir","Open"))+'</button></div>';
     }
     h+='</section>';
   }
@@ -1114,6 +1115,11 @@ function ficheRiche(it){
     }).join(""));
   }
   return netCache.get(key);
+}
+/* Exercices interactifs (CC2 blanc, cas pratiques) : moteur dans exos.js, monté après l'affichage */
+function renderExo(it){
+  return '<div class="sechead"><h2>'+esc(it.titre)+'</h2><button class="btn ghost small" data-act="revBack">← '+REV()+'</button></div>'+
+    (it.source?'<p class="help">'+esc(it.source)+'</p>':"")+'<div class="quiz exo">'+filigrane()+'<div id="exoRoot" data-id="'+esc(it.id)+'"></div></div>';
 }
 function renderFiche(it){
   if(it.format==="riche"){
