@@ -861,7 +861,7 @@ document.addEventListener("click",async e=>{
   if(a==="week"){ const d=+b.dataset.d; S.weekOffset = d===0?0:S.weekOffset+d; render(); return; }
   if(a==="filtre"){ S.filtre=b.dataset.f; render(); return; }
   if(a==="ifiltre"){ S.ifiltre=b.dataset.f; render(); return; }
-  if(a.startsWith("rev") && revAction(a,b)) return;
+  if((a.startsWith("rev")||a.startsWith("carte")) && revAction(a,b)) return;
   if(!S.db) return;
   if(a==="newEvent") return eventSheet();
   if(a==="editOcc"){ const ev=S.evenements.find(x=>x.id===b.dataset.ev); if(ev) occSheet(ev,b.dataset.key); return; }
@@ -1019,8 +1019,8 @@ function filigrane(fixe){
 }
 function renderRevisions(){
   const it=S.rev&&S.revisions.find(r=>r.id===S.rev.id);
-  if(it) return it.type==="quiz"? renderQuiz(it) : it.type==="exercice"? renderExo(it) : renderFiche(it);
-  let h='<div class="sechead"><h2>'+REV()+'</h2></div><p class="help">'+tr("Fiches et quiz du club, à faire ici : ils ne se téléchargent pas et restent réservés aux inscrits.","The club's revision sheets and quizzes, to use here: they can't be downloaded and are for members only. The courses are taught in French, so most of the content is in French.")+'</p>';
+  if(it) return it.type==="quiz"? renderQuiz(it) : it.type==="exercice"? renderExo(it) : it.type==="cartes"? renderCartes(it) : renderFiche(it);
+  let h='<div class="sechead"><h2>'+REV()+'</h2></div><p class="help">'+tr("Fiches, quiz et flashcards du club, à faire ici : ils ne se téléchargent pas et restent réservés aux inscrits.","The club's revision sheets, quizzes and flashcards, to use here: they can't be downloaded and are for members only. The courses are taught in French, so most of the content is in French.")+'</p>';
   if(!loadedAll()) return h+'<div class="empty"><b>'+LOADING()+'</b></div>';
   if(!S.revisions.length) return h+'<div class="empty"><b>'+tr("Rien pour l'instant","Nothing yet")+'</b><span>'+tr("Les fiches et les quiz de chaque cours apparaîtront ici.","Each course's sheets and quizzes will appear here.")+'</span></div>';
   const groups={};
@@ -1029,10 +1029,13 @@ function renderRevisions(){
   for(const [mat,list] of Object.entries(groups)){
     h+='<section class="revgroup"><h3>'+esc(mat)+'</h3>';
     for(const r of list){
-      const quiz=r.type==="quiz", exo=r.type==="exercice", n=quiz?(r.questions||[]).length:(r.pages||r.sections||[]).length, err=quiz?revErrors(r).length:0;
-      h+='<div class="revcard"><div class="ico">'+(quiz?tr("QCM","Quiz"):exo?tr("Exo","Drill"):tr("Fiche","Sheet"))+'</div><div><div class="ttl">'+esc(r.titre)+'</div><div class="sub2">'+
-        (quiz? n+' questions'+(err?' · '+err+' '+pl(err,"erreur à revoir","erreurs à revoir","mistake to review","mistakes to review"):"") : esc(r.resume||(n+' '+pl(n,"fiche","fiches","sheet","sheets"))))+'</div></div>'+
-        '<button class="btn small gold" data-act="revOpen" data-id="'+esc(r.id)+'">'+(quiz||exo?tr("Commencer","Start"):tr("Ouvrir","Open"))+'</button></div>';
+      const quiz=r.type==="quiz", exo=r.type==="exercice", cartes=r.type==="cartes";
+      const n=quiz?(r.questions||[]).length:cartes?(r.cartes||[]).length:(r.pages||r.sections||[]).length, err=quiz?revErrors(r).length:cartes?carteNbRevoir(r):0;
+      h+='<div class="revcard"><div class="ico">'+(quiz?tr("QCM","Quiz"):exo?tr("Exo","Drill"):cartes?tr("Cartes","Cards"):tr("Fiche","Sheet"))+'</div><div><div class="ttl">'+esc(r.titre)+'</div><div class="sub2">'+
+        (quiz? n+' questions'+(err?' · '+err+' '+pl(err,"erreur à revoir","erreurs à revoir","mistake to review","mistakes to review"):"")
+         : cartes? n+' '+pl(n,"carte","cartes","card","cards")+(err?' · '+err+' '+tr("à revoir","to review"):"")
+         : esc(r.resume||(n+' '+pl(n,"fiche","fiches","sheet","sheets"))))+'</div></div>'+
+        '<button class="btn small gold" data-act="revOpen" data-id="'+esc(r.id)+'">'+(quiz||exo||cartes?tr("Commencer","Start"):tr("Ouvrir","Open"))+'</button></div>';
     }
     h+='</section>';
   }
@@ -1127,6 +1130,74 @@ function renderExo(it){
   return '<div class="sechead"><h2>'+esc(it.titre)+'</h2><button class="btn ghost small" data-act="revBack">← '+REV()+'</button></div>'+
     (it.source?'<p class="help">'+esc(it.source)+'</p>':"")+'<div class="quiz exo">'+filigrane()+'<div id="exoRoot" data-id="'+esc(it.id)+'"></div></div>';
 }
+/* Flashcards (type "cartes", champ cartes:[{t:thème, r:recto, v:verso}]) : on lit le recto, on retourne la carte,
+   puis on dit si on savait. Une carte « À revoir » revient 4 cartes plus loin dans la même série et reste marquée
+   sur l'appareil (repérée par son texte, pas par sa position) jusqu'à ce qu'on la sache. */
+const CARTE_KEY = id => "qg-cartes-"+id;
+function cKey(c){ const t=(c.r||"")+"|"+(c.v||""); let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))|0; return (h>>>0).toString(36)+"-"+t.length; }
+function carteRevoir(id){ try{ const v=JSON.parse(lsGet(CARTE_KEY(id))||"[]"); return new Set(Array.isArray(v)?v:[]); }catch(_){ return new Set(); } }
+function setCarteRevoir(id,set){ lsSet(CARTE_KEY(id), JSON.stringify([...set])); }
+function carteNbRevoir(it){ const rev=carteRevoir(it.id); return (it.cartes||[]).filter(c=>rev.has(cKey(c))).length; }
+function carteTheme(c){ return String(c.t||"").split("·").pop().trim()||tr("Général","General"); }
+function carteThemes(it){ const m=new Map(); (it.cartes||[]).forEach(c=>{ const t=carteTheme(c); m.set(t,(m.get(t)||0)+1); }); return [...m]; }
+function cartePool(it){
+  const st=S.rev, rev=carteRevoir(it.id), cs=it.cartes||[];
+  return cs.map((c,i)=>i).filter(i=>st.themes.has(carteTheme(cs[i])) && (st.mode!=="revoir"||rev.has(cKey(cs[i]))));
+}
+function startCartes(it, indices){
+  const st=S.rev, nb=st.nb==="tout"?indices.length:Math.min(+st.nb,indices.length);
+  st.file=shuffle(indices).slice(0,nb); st.total=st.file.length; st.sues=0; st.ratees=[]; st.face=false; st.step="c";
+}
+function renderCartes(it){
+  const st=S.rev, cs=it.cartes||[];
+  let h='<div class="sechead"><h2>'+esc(it.titre)+'</h2><button class="btn ghost small" data-act="revBack">← '+REV()+'</button></div><div class="quiz cartes">'+filigrane();
+  if(st.step==="setup"){
+    const themes=carteThemes(it), pool=cartePool(it).length, nRev=carteNbRevoir(it);
+    h+=(it.source?'<p class="help" style="margin:0">'+esc(it.source)+'</p>':"")+
+      '<b>'+tr("Thèmes","Topics")+'</b><div class="qparts">'+themes.map(([t,n])=>'<label class="qpart"><input type="checkbox" data-carte-theme="'+esc(t)+'"'+(st.themes.has(t)?" checked":"")+'><span><b>'+esc(t)+'</b><small>'+n+' '+pl(n,"carte","cartes","card","cards")+'</small></span></label>').join("")+'</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small ghost" data-act="carteTous">'+tr("Tout cocher","Select all")+'</button><button class="btn small ghost" data-act="carteAucun">'+tr("Tout décocher","Clear all")+'</button></div>'+
+      '<b>'+tr("Quelles cartes ?","Which cards?")+'</b><div class="qseg">'+[["tout",tr("Toutes","All")],["revoir",tr("À revoir","To review")+" ("+nRev+")"]].map(([v,l])=>'<label><input type="radio" name="cartemode" value="'+v+'"'+(st.mode===v?" checked":"")+'> '+l+'</label>').join("")+'</div>'+
+      '<b>'+tr("Nombre de cartes","Number of cards")+'</b><div class="qseg">'+["20","50","100","tout"].map(v=>'<label><input type="radio" name="revnb" value="'+v+'"'+(st.nb===v?" checked":"")+'> '+(v==="tout"?tr("Tout","All")+" ("+pool+")":v)+'</label>').join("")+'</div>'+
+      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn gold" data-act="carteStart"'+(pool?"":" disabled")+'>'+tr("Commencer","Start")+'</button>'+
+      (nRev?'<button class="btn ghost" data-act="carteReset">'+tr("Effacer mes cartes à revoir","Clear my cards to review")+'</button>':"")+'</div>'+
+      '<p class="help" style="margin:0">'+tr("Lis la question, réponds dans ta tête, retourne la carte, puis sois honnête : « À revoir » la fait revenir un peu plus loin.","Read the question, answer in your head, flip the card, then be honest: “To review” brings it back a bit later.")+'</p>';
+  } else if(st.step==="c"){
+    const c=cs[st.file[0]], fait=st.total-st.file.length;
+    h+='<div class="qtop"><span>'+tr("Cartes sues","Cards known")+' <b>'+fait+'/'+st.total+'</b></span><span>'+tr("Du premier coup","First try")+' <b>'+st.sues+'</b></span></div>'+
+      '<div class="qbar"><i style="width:'+Math.round(fait/Math.max(1,st.total)*100)+'%"></i></div>'+
+      '<button type="button" class="carte'+(st.face?" retournee":"")+'" data-act="carteFlip"'+(st.face?" disabled":"")+'><span class="ct">'+esc(carteTheme(c))+'</span><span class="cr">'+esc(c.r)+'</span>'+
+      (st.face?'<span class="cv">'+esc(c.v)+'</span>':'<span class="ch">'+tr("Touche pour retourner","Tap to flip")+'</span>')+'</button>'+
+      (st.face?'<div class="cbtns"><button class="btn ko" data-act="carteKo">'+tr("À revoir","To review")+'</button><button class="btn gold" data-act="carteOk">'+tr("Je savais","I knew it")+'</button></div>'
+              :'<div class="cbtns"><button class="btn gold" data-act="carteFlip">'+tr("Retourner la carte","Flip the card")+'</button></div>');
+  } else {
+    const n=st.total, pct=n?Math.round(st.sues/n*100):0;
+    h+='<div class="qbig">'+st.sues+'/'+n+'</div><p style="margin:0;font-weight:700">'+tr(pct+" % sues du premier coup"+(pct>=80?" : excellent !":pct>=50?" : continue comme ça.":" : refais les ratées demain."),pct+"% known on first try"+(pct>=80?": excellent!":pct>=50?": keep it up.":": redo the missed ones tomorrow."))+'</p>'+
+      '<div style="display:flex;gap:10px;flex-wrap:wrap">'+(st.ratees.length?'<button class="btn gold" data-act="carteRedo">'+tr("Revoir les ratées","Review missed cards")+' ('+st.ratees.length+')</button>':"")+'<button class="btn" data-act="revNew">'+tr("Nouvelle série","New set")+'</button></div>';
+    if(st.ratees.length) h+='<b>'+tr("À revoir","To review")+'</b>'+st.ratees.map(i=>{ const c=cs[i]; return '<div class="qmiss"><span class="n">'+esc(carteTheme(c))+'</span><span>'+esc(c.r)+'</span><span><b>'+esc(c.v)+'</b></span></div>'; }).join("");
+  }
+  return h+'</div>';
+}
+function carteAction(a,it){
+  const st=S.rev;
+  if(a==="carteTous"){ st.themes=new Set(carteThemes(it).map(x=>x[0])); render(); return true; }
+  if(a==="carteAucun"){ st.themes=new Set(); render(); return true; }
+  if(a==="carteStart"){ startCartes(it, cartePool(it)); render(); window.scrollTo(0,0); return true; }
+  if(a==="carteRedo"){ st.nb="tout"; startCartes(it, st.ratees.slice()); render(); window.scrollTo(0,0); return true; }
+  if(a==="carteFlip"){ if(st.step==="c"){ st.face=true; render(); } return true; }
+  if(a==="carteOk"||a==="carteKo"){
+    if(st.step!=="c"||!st.face) return true;
+    const i=st.file.shift(), c=it.cartes[i], rev=carteRevoir(it.id), k=cKey(c);
+    if(a==="carteOk"){ if(!st.ratees.includes(i)) st.sues++; rev.delete(k); }
+    else { if(!st.ratees.includes(i)) st.ratees.push(i); rev.add(k); st.file.splice(Math.min(4,st.file.length),0,i); }
+    setCarteRevoir(it.id,rev); st.face=false;
+    if(!st.file.length) st.step="fin";
+    render(); return true;
+  }
+  if(a==="carteReset"){ const n=carteNbRevoir(it);
+    confirmSheet(tr("Effacer tes cartes à revoir ?","Clear your cards to review?"),tr((n>1?"Les "+n+" cartes marquées":"La carte marquée")+" « À revoir » sur cet appareil "+(n>1?"redeviennent":"redevient")+" des cartes comme les autres.",(n>1?"The "+n+" cards marked":"The card marked")+" “To review” on this device go back to normal."),tr("Effacer","Clear"),()=>{ try{ localStorage.removeItem(CARTE_KEY(it.id)); }catch(_){} st.mode="tout"; closeSheet(); render(); toast(tr("Cartes à revoir effacées","Cards to review cleared")); });
+    return true; }
+  return false;
+}
 function renderFiche(it){
   if(it.format==="riche"){
     return '<div class="sechead"><h2>'+esc(it.titre)+'</h2><button class="btn ghost small" data-act="revBack">← '+REV()+'</button></div>'+
@@ -1149,9 +1220,11 @@ function renderFiche(it){
 function revAction(a,b){
   const it=S.rev&&S.revisions.find(r=>r.id===S.rev.id);
   if(a==="revOpen"){ const r=S.revisions.find(x=>x.id===b.dataset.id); if(!r) return true;
+    if(r.type==="cartes"){ S.rev={id:r.id,step:"setup",nb:"20",mode:"tout",themes:new Set(carteThemes(r).map(x=>x[0]))}; render(); window.scrollTo(0,0); return true; }
     S.rev={id:r.id,step:"setup",nb:"20",parts:new Set((r.parts||[]).map(p=>p.id).concat((r.parts||[]).length?[]:[undefined]))}; render(); window.scrollTo(0,0); return true; }
   if(a==="revBack"){ S.rev=null; render(); window.scrollTo(0,0); return true; }
   if(!it) return false;
+  if(it.type==="cartes" && a.startsWith("carte")) return carteAction(a,it);
   if(a==="revStart"){ startQuiz(it, quizPool(it)); render(); window.scrollTo(0,0); return true; }
   if(a==="revErr"){ const err=revErrors(it); S.rev.nb="tout"; startQuiz(it, err); render(); window.scrollTo(0,0); return true; }
   if(a==="revReset"){ const n=revErrors(it).length;
@@ -1170,6 +1243,8 @@ document.addEventListener("change",e=>{
   const el=e.target;
   if(el.dataset && "revPart" in el.dataset && S.rev){ const id=el.dataset.revPart==="undefined"?undefined:el.dataset.revPart; if(el.checked) S.rev.parts.add(id); else S.rev.parts.delete(id); render(); }
   else if(el.name==="revnb" && S.rev){ S.rev.nb=el.value; render(); }
+  else if(el.dataset && "carteTheme" in el.dataset && S.rev && S.rev.themes){ if(el.checked) S.rev.themes.add(el.dataset.carteTheme); else S.rev.themes.delete(el.dataset.carteTheme); render(); }
+  else if(el.name==="cartemode" && S.rev){ S.rev.mode=el.value; render(); }
 });
 
 /* Protection du contenu : écran noir dès qu'on quitte l'appli, pas de copie, pas d'impression */
